@@ -79,13 +79,13 @@ public class ClientHandler implements Runnable {
                     break;
                 }
 
-                if (message.startsWith("CALL|")) {
+                String[] parts = message.split("\\|", -1);
+
+                if (parts.length == 2 && parts[0].equals("CALL")) {
 
                     try {
 
-                        int number = Integer.parseInt(
-                                message.substring(5)
-                        );
+                        int number = Integer.parseInt(parts[1]);
 
                         if (gameRoom == null) {
                             sendMessage("ERROR|You are not in a game room.");
@@ -100,7 +100,7 @@ public class ClientHandler implements Runnable {
 
                 } else {
 
-                    sendMessage("ERROR|Unknown command.");
+                    sendMessage("ERROR|Invalid command format.");
                 }
             }
 
