@@ -9,8 +9,42 @@ public class BingoBoard {
     private final int[][] board = new int[5][5];
     private final boolean[][] marked = new boolean[5][5];
 
+    // Normal randomized board
     public BingoBoard() {
         initializeBoard();
+    }
+
+    // Predefined board (useful for controlled game setups and tests)
+    public BingoBoard(int[][] layout) {
+
+        if (layout == null || layout.length != 5) {
+            throw new IllegalArgumentException("Board must have 5 rows.");
+        }
+
+        boolean[] seen = new boolean[26];
+
+        for (int i = 0; i < 5; i++) {
+
+            if (layout[i] == null || layout[i].length != 5) {
+                throw new IllegalArgumentException(
+                        "Every row must contain 5 numbers."
+                );
+            }
+
+            for (int j = 0; j < 5; j++) {
+
+                int number = layout[i][j];
+
+                if (number < 1 || number > 25 || seen[number]) {
+                    throw new IllegalArgumentException(
+                            "Board must contain every number from 1 to 25 exactly once."
+                    );
+                }
+
+                seen[number] = true;
+                board[i][j] = number;
+            }
+        }
     }
 
     private void initializeBoard() {
@@ -49,6 +83,7 @@ public class BingoBoard {
 
         int count = 0;
 
+        // Rows
         for (int i = 0; i < 5; i++) {
 
             boolean complete = true;
@@ -63,6 +98,7 @@ public class BingoBoard {
             if (complete) count++;
         }
 
+        // Columns
         for (int j = 0; j < 5; j++) {
 
             boolean complete = true;
@@ -77,6 +113,7 @@ public class BingoBoard {
             if (complete) count++;
         }
 
+        // Main diagonal
         boolean mainDiagonal = true;
 
         for (int i = 0; i < 5; i++) {
@@ -88,6 +125,7 @@ public class BingoBoard {
 
         if (mainDiagonal) count++;
 
+        // Opposite diagonal
         boolean oppositeDiagonal = true;
 
         for (int i = 0; i < 5; i++) {
