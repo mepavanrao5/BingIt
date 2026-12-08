@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class GameClient {
@@ -91,10 +93,28 @@ public class GameClient {
 
             final int myPlayerId = playerId;
 
-            // Shared game status between both threads
             AtomicBoolean gameOver = new AtomicBoolean(false);
 
-            // Background thread receives server updates
+            // Keyboard input is read by one dedicated thread.
+            BlockingQueue<String> inputQueue =
+                    new LinkedBlockingQueue<>();
+
+            Thread keyboardReader = new Thread(() -> {
+                try {
+                    String line;
+                    while ((line = keyboard.readLine()) != null) {
+                        inputQueue.put(line);
+                    }
+                    inputQueue.put("exit");
+                } catch (IOException | InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+
+            keyboardReader.setDaemon(true);
+            keyboardReader.start();
+
+            // Only this listener thread reads from serverInput.
             Thread listener = new Thread(() -> {
 
                 try {
@@ -122,49 +142,49 @@ public class GameClient {
                             String boardData = data[7];
 
                             System.out.println("\n\n========== GAME UPDATE ==========");
-
                             System.out.println("Number called: " + number);
-
-                            System.out.println(
-                                    "Player 1: " + player1Lines + "/5 lines"
-                            );
-
-                            System.out.println(
-                                    "Player 2: " + player2Lines + "/5 lines"
-                            );
-
+                            System.out.println("Player 1: " + player1Lines + "/5 lines");
+                            System.out.println("Player 2: " + player2Lines + "/5 lines");
                             System.out.println("\nYour updated board:");
 
                             displayBoard(boardData);
 
                             if (finished) {
-
                                 gameOver.set(true);
-
                                 System.out.println("\n========== GAME OVER ==========");
                                 System.out.println(result);
                                 System.out.println("===============================");
-
                             } else if (nextPlayerId == myPlayerId) {
-
                                 System.out.println("\nIt's your turn!");
-
                             } else {
-
                                 System.out.println("\nWaiting for opponent's turn...");
                             }
 
                         } else if (data[0].equals("ERROR")) {
 
                             System.out.println("\nServer: " + data[1]);
+
+                        } else if (data[0].equals("DISCONNECTED")) {
+
+                            gameOver.set(true);
+
+                            System.out.println("\n========== OPPONENT LEFT ==========");
+                            System.out.println(data[1]);
+                            System.out.println("==================================");
                         }
                     }
 
-                    System.out.println("\nServer connection closed.");
+                    if (!gameOver.get()) {
+                        gameOver.set(true);
+                        System.out.println("\nServer connection closed.");
+                    }
 
                 } catch (IOException e) {
 
-                    System.out.println("Lost connection to server.");
+                    if (!gameOver.get()) {
+                        gameOver.set(true);
+                        System.out.println("\nLost connection to server.");
+                    }
                 }
             });
 
@@ -178,17 +198,29 @@ public class GameClient {
             while (!gameOver.get()) {
 
                 System.out.print("\nCall number: ");
+                System.out.flush();
 
-                String message = keyboard.readLine();
+                String message = null;
 
-                // Game may have ended while we were waiting for input
+                while (message == null && !gameOver.get()) {
+                    message = inputQueue.poll(
+                            200,
+                            java.util.concurrent.TimeUnit.MILLISECONDS
+                    );
+                }
+
+                if (gameOver.get()) {
+                    break;
+                }
                 if (gameOver.get()) {
                     break;
                 }
 
-                if (message == null ||
-                        message.equalsIgnoreCase("exit")) {
+                if (message == null) {
+                    continue;
+                }
 
+                if (message.equalsIgnoreCase("exit")) {
                     serverOutput.println("QUIT");
                     break;
                 }
@@ -196,7 +228,6 @@ public class GameClient {
                 try {
 
                     int number = Integer.parseInt(message.trim());
-
                     serverOutput.println("CALL|" + number);
 
                 } catch (NumberFormatException e) {
@@ -214,6 +245,11 @@ public class GameClient {
             System.out.println(
                     "Connection error: " + e.getMessage()
             );
+
+        } catch (InterruptedException e) {
+
+            Thread.currentThread().interrupt();
+            System.out.println("Client interrupted.");
         }
     }
 
@@ -230,11 +266,8 @@ public class GameClient {
             for (String number : numbers) {
 
                 if (number.startsWith("*")) {
-
                     System.out.printf("[%2s] ", number.substring(1));
-
                 } else {
-
                     System.out.printf(" %2s  ", number);
                 }
             }

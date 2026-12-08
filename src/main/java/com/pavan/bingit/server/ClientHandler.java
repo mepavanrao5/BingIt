@@ -111,7 +111,15 @@ public class ClientHandler implements Runnable {
 
         } finally {
 
+            // Remove from matchmaking queue if still waiting
             roomManager.removeWaitingPlayer(this);
+
+            // Notify opponent if this player was in an active game
+            GameRoom currentRoom = gameRoom;
+
+            if (currentRoom != null) {
+                currentRoom.playerDisconnected(this);
+            }
 
             System.out.println(playerName + " disconnected.");
         }

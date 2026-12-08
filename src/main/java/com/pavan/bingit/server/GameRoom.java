@@ -16,6 +16,8 @@ public class GameRoom {
 
     private final GameManager gameManager;
 
+    private boolean abandoned = false;
+
     public GameRoom(
             int roomId,
             ClientHandler firstClient,
@@ -43,6 +45,11 @@ public class GameRoom {
             ClientHandler caller,
             int number) {
 
+        if (abandoned) {
+            caller.sendMessage("ERROR|Your opponent has disconnected.");
+            return;
+        }
+
         if (gameManager.isGameOver()) {
             caller.sendMessage("ERROR|The game has already ended.");
             return;
@@ -65,13 +72,43 @@ public class GameRoom {
             return;
         }
 
-        // The server updates both boards through GameManager
         gameManager.callNumber(number);
 
-        // Send updated state to both players
         sendGameUpdate(client1, number);
         sendGameUpdate(client2, number);
     }
+
+
+    public synchronized void playerDisconnected(
+            ClientHandler disconnectedPlayer) {
+
+        System.out.println("Disconnect detected for: "
+                + disconnectedPlayer.getPlayerName());
+
+        if (abandoned || gameManager.isGameOver()) {
+            System.out.println("Room already finished.");
+            return;
+        }
+
+        abandoned = true;
+
+        ClientHandler opponent =
+                disconnectedPlayer == client1 ? client2 : client1;
+
+        System.out.println("Sending DISCONNECTED to: "
+                + opponent.getPlayerName());
+
+        opponent.sendMessage(
+                "DISCONNECTED|Your opponent has left the game."
+        );
+
+        System.out.println(
+                "Room " + roomId + ": "
+                        + disconnectedPlayer.getPlayerName()
+                        + " disconnected."
+        );
+    }
+
 
     private void sendGameUpdate(
             ClientHandler client,
