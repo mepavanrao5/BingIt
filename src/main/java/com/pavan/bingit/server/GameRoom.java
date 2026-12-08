@@ -1,4 +1,3 @@
-
 package com.pavan.bingit.server;
 
 import com.pavan.bingit.model.Player;
@@ -15,18 +14,22 @@ public class GameRoom {
     private final Player player2;
 
     private final GameManager gameManager;
+    private final RoomManager roomManager;
 
     private boolean abandoned = false;
 
     public GameRoom(
             int roomId,
             ClientHandler firstClient,
-            ClientHandler secondClient) {
+            ClientHandler secondClient,
+            RoomManager roomManager) {
 
         this.roomId = roomId;
 
         this.client1 = firstClient;
         this.client2 = secondClient;
+
+        this.roomManager = roomManager;
 
         this.player1 = new Player(
                 firstClient.getPlayerId(),
@@ -46,12 +49,16 @@ public class GameRoom {
             int number) {
 
         if (abandoned) {
-            caller.sendMessage("ERROR|Your opponent has disconnected.");
+            caller.sendMessage(
+                    "ERROR|Your opponent has disconnected."
+            );
             return;
         }
 
         if (gameManager.isGameOver()) {
-            caller.sendMessage("ERROR|The game has already ended.");
+            caller.sendMessage(
+                    "ERROR|The game has already ended."
+            );
             return;
         }
 
@@ -63,12 +70,16 @@ public class GameRoom {
         }
 
         if (number < 1 || number > 25) {
-            caller.sendMessage("ERROR|Choose a number between 1 and 25.");
+            caller.sendMessage(
+                    "ERROR|Choose a number between 1 and 25."
+            );
             return;
         }
 
         if (gameManager.getCalledNumbers().contains(number)) {
-            caller.sendMessage("ERROR|That number has already been called.");
+            caller.sendMessage(
+                    "ERROR|That number has already been called."
+            );
             return;
         }
 
@@ -76,14 +87,20 @@ public class GameRoom {
 
         sendGameUpdate(client1, number);
         sendGameUpdate(client2, number);
-    }
 
+        // Remove the room after both players receive the final update.
+        if (gameManager.isGameOver()) {
+            roomManager.removeRoom(roomId, this);
+        }
+    }
 
     public synchronized void playerDisconnected(
             ClientHandler disconnectedPlayer) {
 
-        System.out.println("Disconnect detected for: "
-                + disconnectedPlayer.getPlayerName());
+        System.out.println(
+                "Disconnect detected for: "
+                        + disconnectedPlayer.getPlayerName()
+        );
 
         if (abandoned || gameManager.isGameOver()) {
             System.out.println("Room already finished.");
@@ -95,9 +112,6 @@ public class GameRoom {
         ClientHandler opponent =
                 disconnectedPlayer == client1 ? client2 : client1;
 
-        System.out.println("Sending DISCONNECTED to: "
-                + opponent.getPlayerName());
-
         opponent.sendMessage(
                 "DISCONNECTED|Your opponent has left the game."
         );
@@ -107,8 +121,10 @@ public class GameRoom {
                         + disconnectedPlayer.getPlayerName()
                         + " disconnected."
         );
-    }
 
+        // Remove the abandoned room from the manager.
+        roomManager.removeRoom(roomId, this);
+    }
 
     private void sendGameUpdate(
             ClientHandler client,

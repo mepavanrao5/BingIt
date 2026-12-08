@@ -1,7 +1,8 @@
-
 package com.pavan.bingit.server;
 
 import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -9,6 +10,9 @@ public class RoomManager {
 
     private final Queue<ClientHandler> waitingPlayers =
             new ArrayDeque<>();
+
+    private final Map<Integer, GameRoom> activeRooms =
+            new HashMap<>();
 
     private final AtomicInteger playerCounter = new AtomicInteger(0);
     private final AtomicInteger roomCounter = new AtomicInteger(0);
@@ -44,8 +48,11 @@ public class RoomManager {
             GameRoom room = new GameRoom(
                     roomId,
                     opponent,
-                    player
+                    player,
+                    this
             );
+
+            activeRooms.put(roomId, room);
 
             opponent.setRoomId(roomId);
             player.setRoomId(roomId);
@@ -53,21 +60,18 @@ public class RoomManager {
             opponent.assignRoom(room);
             player.assignRoom(room);
 
-            // Notify the first player
             opponent.sendMessage(
                     "MATCHED|" + roomId + "|"
                             + opponent.getPlayerId() + "|"
                             + player.getPlayerName()
             );
 
-            // Notify the second player
             player.sendMessage(
                     "MATCHED|" + roomId + "|"
                             + player.getPlayerId() + "|"
                             + opponent.getPlayerName()
             );
 
-            // Send each player their own board
             opponent.sendMessage(
                     "BOARD|" + room.getBoardForPlayer(
                             opponent.getPlayerId()
@@ -92,5 +96,18 @@ public class RoomManager {
             ClientHandler player) {
 
         waitingPlayers.remove(player);
+    }
+
+    public synchronized void removeRoom(
+            int roomId,
+            GameRoom room) {
+
+        boolean removed = activeRooms.remove(roomId, room);
+
+        if (removed) {
+            System.out.println(
+                    "Room " + roomId + " removed from active rooms."
+            );
+        }
     }
 }
