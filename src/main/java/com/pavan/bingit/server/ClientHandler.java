@@ -46,16 +46,24 @@ public class ClientHandler implements Runnable {
 
             output = writer;
 
+            // Read the initial registration message
             String joinMessage = input.readLine();
 
-            if (joinMessage == null ||
-                    !joinMessage.startsWith("JOIN|")) {
+            if (joinMessage == null) {
+                sendMessage("ERROR|Invalid registration request.");
+                return;
+            }
+
+            String[] registrationParts = joinMessage.split("\\|", -1);
+
+            if (registrationParts.length != 2 ||
+                    !registrationParts[0].equals("JOIN")) {
 
                 sendMessage("ERROR|Invalid registration request.");
                 return;
             }
 
-            String name = joinMessage.substring(5).trim();
+            String name = registrationParts[1].trim();
 
             if (!name.matches("[a-zA-Z0-9 ]{1,20}")) {
 
@@ -69,10 +77,12 @@ public class ClientHandler implements Runnable {
 
             playerName = name;
 
+            // Register player without automatic matchmaking
             roomManager.registerPlayer(this, playerName);
 
             String message;
 
+            // Handle commands from this client
             while ((message = input.readLine()) != null) {
 
                 if (message.equalsIgnoreCase("QUIT")) {
@@ -81,14 +91,46 @@ public class ClientHandler implements Runnable {
 
                 String[] parts = message.split("\\|", -1);
 
-                if (parts.length == 2 && parts[0].equals("CALL")) {
+                // Create a private room
+                if (parts.length == 1 &&
+                        parts[0].equals("CREATE_ROOM")) {
+
+                    roomManager.createRoom(this);
+                }
+
+                // Join an existing private room
+                else if (parts.length == 2 &&
+                        parts[0].equals("JOIN_ROOM")) {
 
                     try {
 
-                        int number = Integer.parseInt(parts[1]);
+                        int requestedRoomId =
+                                Integer.parseInt(parts[1].trim());
+
+                        if (requestedRoomId <= 0) {
+                            sendMessage("ERROR|Invalid room ID.");
+                        } else {
+                            roomManager.joinRoom(this, requestedRoomId);
+                        }
+
+                    } catch (NumberFormatException e) {
+
+                        sendMessage("ERROR|Invalid room ID format.");
+                    }
+                }
+
+                // Call a Bingo number
+                else if (parts.length == 2 &&
+                        parts[0].equals("CALL")) {
+
+                    try {
+
+                        int number = Integer.parseInt(parts[1].trim());
 
                         if (gameRoom == null) {
-                            sendMessage("ERROR|You are not in a game room.");
+                            sendMessage(
+                                    "ERROR|You are not in an active game room."
+                            );
                         } else {
                             gameRoom.callNumber(this, number);
                         }
@@ -97,8 +139,10 @@ public class ClientHandler implements Runnable {
 
                         sendMessage("ERROR|Invalid number format.");
                     }
+                }
 
-                } else {
+                // Reject unknown or malformed commands
+                else {
 
                     sendMessage("ERROR|Invalid command format.");
                 }
@@ -112,17 +156,21 @@ public class ClientHandler implements Runnable {
 
         } finally {
 
-            // Remove from matchmaking queue if still waiting
+            // Remove this player if they created a room
+            // but nobody joined it yet.
             roomManager.removeWaitingPlayer(this);
 
-            // Notify opponent if this player was in an active game
+            // Notify the opponent if a game was active.
             GameRoom currentRoom = gameRoom;
 
             if (currentRoom != null) {
                 currentRoom.playerDisconnected(this);
             }
 
-            System.out.println(playerName + " disconnected.");
+            System.out.println(
+                    (playerName != null ? playerName : "Unknown player")
+                            + " disconnected."
+            );
         }
     }
 

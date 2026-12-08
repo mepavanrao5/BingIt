@@ -8,6 +8,7 @@ import java.io.PrintWriter;
 import java.net.Socket;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class GameClient {
@@ -31,82 +32,167 @@ public class GameClient {
         ) {
 
             System.out.println("========================");
-            System.out.println("        BINGIT");
+            System.out.println("         BINGIT");
             System.out.println("========================");
 
             System.out.print("Enter your player name: ");
 
             String name = keyboard.readLine();
 
+            if (name == null) {
+                return;
+            }
+
             serverOutput.println("JOIN|" + name);
 
             int playerId = -1;
             boolean matched = false;
 
-            String response;
+            // Read the lobby menu and handle room creation/joining.
+            while (!matched) {
 
-            while ((response = serverInput.readLine()) != null) {
+                System.out.println("\n========== GAME LOBBY ==========");
+                System.out.println("1. Create Room");
+                System.out.println("2. Join Room");
+                System.out.println("3. Exit");
 
-                String[] parts = response.split("\\|", 4);
+                System.out.print("Choose an option: ");
 
-                if (parts[0].equals("WAITING")) {
+                String choice = keyboard.readLine();
 
-                    System.out.println("\n" + parts[1]);
-                }
-
-                else if (parts[0].equals("MATCHED")) {
-
-                    System.out.println("\n========================");
-                    System.out.println("      ROOM CREATED");
-                    System.out.println("========================");
-
-                    System.out.println("Room ID: " + parts[1]);
-
-                    playerId = Integer.parseInt(parts[2]);
-
-                    System.out.println("Your Player ID: " + playerId);
-                    System.out.println("Opponent: " + parts[3]);
-
-                    String boardMessage = serverInput.readLine();
-
-                    if (boardMessage != null &&
-                            boardMessage.startsWith("BOARD|")) {
-
-                        displayBoard(boardMessage.substring(6));
-                        matched = true;
-                    }
-
-                    break;
-                }
-
-                else if (parts[0].equals("ERROR")) {
-
-                    System.out.println("Server: " + parts[1]);
+                if (choice == null || choice.equals("3")) {
+                    serverOutput.println("QUIT");
                     return;
                 }
-            }
 
-            if (!matched) {
-                System.out.println("Could not join a game.");
-                return;
+                if (choice.equals("1")) {
+
+                    serverOutput.println("CREATE_ROOM");
+
+                } else if (choice.equals("2")) {
+
+                    System.out.print("Enter Room ID: ");
+
+                    String roomId = keyboard.readLine();
+
+                    if (roomId == null) {
+                        serverOutput.println("QUIT");
+                        return;
+                    }
+
+                    serverOutput.println("JOIN_ROOM|" + roomId.trim());
+
+                } else {
+
+                    System.out.println("Invalid choice. Try again.");
+                    continue;
+                }
+
+                // Wait for the server's response.
+                String response;
+
+                while ((response = serverInput.readLine()) != null) {
+
+                    String[] parts = response.split("\\|", 4);
+
+                    if (parts[0].equals("ROOM_CREATED")) {
+
+                        if (parts.length == 2) {
+
+                            System.out.println("\n========================");
+                            System.out.println("      ROOM CREATED");
+                            System.out.println("========================");
+                            System.out.println("Room ID: " + parts[1]);
+                            System.out.println(
+                                    "Share this ID with your opponent."
+                            );
+                            System.out.println(
+                                    "Waiting for the second player..."
+                            );
+                        }
+
+                    } else if (parts[0].equals("MATCHED")) {
+
+                        if (parts.length != 4) {
+                            System.out.println(
+                                    "Invalid response received from server."
+                            );
+                            return;
+                        }
+
+                        int roomId = Integer.parseInt(parts[1]);
+                        playerId = Integer.parseInt(parts[2]);
+                        String opponentName = parts[3];
+
+                        System.out.println("\n========================");
+                        System.out.println("       MATCH FOUND");
+                        System.out.println("========================");
+                        System.out.println("Room ID: " + roomId);
+                        System.out.println("Your Player ID: " + playerId);
+                        System.out.println("Opponent: " + opponentName);
+
+                        String boardMessage = serverInput.readLine();
+
+                        if (boardMessage == null ||
+                                !boardMessage.startsWith("BOARD|")) {
+
+                            System.out.println(
+                                    "Could not receive your Bingo board."
+                            );
+                            return;
+                        }
+
+                        displayBoard(boardMessage.substring(6));
+
+                        matched = true;
+                        break;
+
+                    } else if (parts[0].equals("ERROR")) {
+
+                        System.out.println(
+                                "\nServer: " +
+                                        (parts.length > 1 ? parts[1] : "Unknown error")
+                        );
+
+                        break;
+
+                    } else {
+
+                        System.out.println(
+                                "Unexpected server response: " + response
+                        );
+                    }
+                }
+
+                if (response == null) {
+                    System.out.println("Server connection closed.");
+                    return;
+                }
             }
 
             final int myPlayerId = playerId;
 
             AtomicBoolean gameOver = new AtomicBoolean(false);
 
-            // Keyboard input is read by one dedicated thread.
+            // Queue for keyboard input.
             BlockingQueue<String> inputQueue =
                     new LinkedBlockingQueue<>();
 
+            // Dedicated keyboard reader thread.
             Thread keyboardReader = new Thread(() -> {
+
                 try {
+
                     String line;
+
                     while ((line = keyboard.readLine()) != null) {
                         inputQueue.put(line);
                     }
+
                     inputQueue.put("exit");
+
                 } catch (IOException | InterruptedException e) {
+
                     Thread.currentThread().interrupt();
                 }
             });
@@ -114,7 +200,7 @@ public class GameClient {
             keyboardReader.setDaemon(true);
             keyboardReader.start();
 
-            // Only this listener thread reads from serverInput.
+            // Dedicated server listener thread.
             Thread listener = new Thread(() -> {
 
                 try {
@@ -138,52 +224,88 @@ public class GameClient {
                                     Boolean.parseBoolean(data[5]);
 
                             String result = data[6];
-
                             String boardData = data[7];
 
-                            System.out.println("\n\n========== GAME UPDATE ==========");
+                            System.out.println(
+                                    "\n\n========== GAME UPDATE =========="
+                            );
+
                             System.out.println("Number called: " + number);
-                            System.out.println("Player 1: " + player1Lines + "/5 lines");
-                            System.out.println("Player 2: " + player2Lines + "/5 lines");
+                            System.out.println(
+                                    "Player 1: " + player1Lines + "/5 lines"
+                            );
+                            System.out.println(
+                                    "Player 2: " + player2Lines + "/5 lines"
+                            );
+
                             System.out.println("\nYour updated board:");
 
                             displayBoard(boardData);
 
                             if (finished) {
+
                                 gameOver.set(true);
-                                System.out.println("\n========== GAME OVER ==========");
+
+                                System.out.println(
+                                        "\n========== GAME OVER =========="
+                                );
+
                                 System.out.println(result);
-                                System.out.println("===============================");
+                                System.out.println(
+                                        "==============================="
+                                );
+
                             } else if (nextPlayerId == myPlayerId) {
+
                                 System.out.println("\nIt's your turn!");
+
                             } else {
-                                System.out.println("\nWaiting for opponent's turn...");
+
+                                System.out.println(
+                                        "\nWaiting for opponent's turn..."
+                                );
                             }
 
                         } else if (data[0].equals("ERROR")) {
 
-                            System.out.println("\nServer: " + data[1]);
+                            System.out.println(
+                                    "\nServer: " + data[1]
+                            );
 
                         } else if (data[0].equals("DISCONNECTED")) {
 
                             gameOver.set(true);
 
-                            System.out.println("\n========== OPPONENT LEFT ==========");
+                            System.out.println(
+                                    "\n========== OPPONENT LEFT =========="
+                            );
+
                             System.out.println(data[1]);
-                            System.out.println("==================================");
+
+                            System.out.println(
+                                    "=================================="
+                            );
                         }
                     }
 
                     if (!gameOver.get()) {
+
                         gameOver.set(true);
-                        System.out.println("\nServer connection closed.");
+
+                        System.out.println(
+                                "\nServer connection closed."
+                        );
                     }
 
                 } catch (IOException e) {
 
                     if (!gameOver.get()) {
+
                         gameOver.set(true);
-                        System.out.println("\nLost connection to server.");
+
+                        System.out.println(
+                                "\nLost connection to server."
+                        );
                     }
                 }
             });
@@ -192,9 +314,12 @@ public class GameClient {
             listener.start();
 
             System.out.println("\nGame started!");
-            System.out.println("Enter a number between 1 and 25 to call it.");
+            System.out.println(
+                    "Enter a number between 1 and 25 to call it."
+            );
             System.out.println("Type exit to disconnect.");
 
+            // Main game input loop.
             while (!gameOver.get()) {
 
                 System.out.print("\nCall number: ");
@@ -203,15 +328,13 @@ public class GameClient {
                 String message = null;
 
                 while (message == null && !gameOver.get()) {
+
                     message = inputQueue.poll(
                             200,
-                            java.util.concurrent.TimeUnit.MILLISECONDS
+                            TimeUnit.MILLISECONDS
                     );
                 }
 
-                if (gameOver.get()) {
-                    break;
-                }
                 if (gameOver.get()) {
                     break;
                 }
@@ -221,6 +344,7 @@ public class GameClient {
                 }
 
                 if (message.equalsIgnoreCase("exit")) {
+
                     serverOutput.println("QUIT");
                     break;
                 }
@@ -228,16 +352,22 @@ public class GameClient {
                 try {
 
                     int number = Integer.parseInt(message.trim());
+
                     serverOutput.println("CALL|" + number);
 
                 } catch (NumberFormatException e) {
 
-                    System.out.println("Please enter a valid integer.");
+                    System.out.println(
+                            "Please enter a valid integer."
+                    );
                 }
             }
 
             if (gameOver.get()) {
-                System.out.println("\nGame finished. No more moves allowed.");
+
+                System.out.println(
+                        "\nGame finished. No more moves allowed."
+                );
             }
 
         } catch (IOException e) {
@@ -249,6 +379,7 @@ public class GameClient {
         } catch (InterruptedException e) {
 
             Thread.currentThread().interrupt();
+
             System.out.println("Client interrupted.");
         }
     }
@@ -266,8 +397,14 @@ public class GameClient {
             for (String number : numbers) {
 
                 if (number.startsWith("*")) {
-                    System.out.printf("[%2s] ", number.substring(1));
+
+                    System.out.printf(
+                            "[%2s] ",
+                            number.substring(1)
+                    );
+
                 } else {
+
                     System.out.printf(" %2s  ", number);
                 }
             }
