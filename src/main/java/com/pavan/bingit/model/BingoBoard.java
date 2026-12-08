@@ -9,12 +9,10 @@ public class BingoBoard {
     private final int[][] board = new int[5][5];
     private final boolean[][] marked = new boolean[5][5];
 
-    // Normal randomized board
     public BingoBoard() {
         initializeBoard();
     }
 
-    // Predefined board (useful for controlled game setups and tests)
     public BingoBoard(int[][] layout) {
 
         if (layout == null || layout.length != 5) {
@@ -155,5 +153,32 @@ public class BingoBoard {
 
             System.out.println();
         }
+    }
+
+    public String toNetworkString() {
+
+        StringBuilder result = new StringBuilder();
+
+        for (int i = 0; i < 5; i++) {
+
+            for (int j = 0; j < 5; j++) {
+
+                if (marked[i][j]) {
+                    result.append("*");
+                }
+
+                result.append(board[i][j]);
+
+                if (j < 4) {
+                    result.append(",");
+                }
+            }
+
+            if (i < 4) {
+                result.append(";");
+            }
+        }
+
+        return result.toString();
     }
 }
