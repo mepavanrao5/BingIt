@@ -57,10 +57,11 @@ public class ClientHandler implements Runnable {
 
             String name = joinMessage.substring(5).trim();
 
-            if (name.isEmpty() || name.length() > 20) {
+            if (!name.matches("[a-zA-Z0-9 ]{1,20}")) {
 
                 sendMessage(
-                        "ERROR|Name must contain 1 to 20 characters."
+                        "ERROR|Name must contain 1 to 20 characters "
+                                + "and only letters, numbers, or spaces."
                 );
 
                 return;
