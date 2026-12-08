@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class GameClient {
 
@@ -90,7 +91,10 @@ public class GameClient {
 
             final int myPlayerId = playerId;
 
-            // Background thread continuously receives server updates
+            // Shared game status between both threads
+            AtomicBoolean gameOver = new AtomicBoolean(false);
+
+            // Background thread receives server updates
             Thread listener = new Thread(() -> {
 
                 try {
@@ -110,7 +114,7 @@ public class GameClient {
 
                             int nextPlayerId = Integer.parseInt(data[4]);
 
-                            boolean gameOver =
+                            boolean finished =
                                     Boolean.parseBoolean(data[5]);
 
                             String result = data[6];
@@ -133,7 +137,9 @@ public class GameClient {
 
                             displayBoard(boardData);
 
-                            if (gameOver) {
+                            if (finished) {
+
+                                gameOver.set(true);
 
                                 System.out.println("\n========== GAME OVER ==========");
                                 System.out.println(result);
@@ -169,11 +175,16 @@ public class GameClient {
             System.out.println("Enter a number between 1 and 25 to call it.");
             System.out.println("Type exit to disconnect.");
 
-            while (true) {
+            while (!gameOver.get()) {
 
                 System.out.print("\nCall number: ");
 
                 String message = keyboard.readLine();
+
+                // Game may have ended while we were waiting for input
+                if (gameOver.get()) {
+                    break;
+                }
 
                 if (message == null ||
                         message.equalsIgnoreCase("exit")) {
@@ -192,6 +203,10 @@ public class GameClient {
 
                     System.out.println("Please enter a valid integer.");
                 }
+            }
+
+            if (gameOver.get()) {
+                System.out.println("\nGame finished. No more moves allowed.");
             }
 
         } catch (IOException e) {
