@@ -16,7 +16,7 @@ public class GameClient {
     public static void main(String[] args) {
 
         try (
-                Socket socket = new Socket("localhost", 5000);
+                Socket socket = new Socket("shortline.proxy.rlwy.net", 36574);
 
                 BufferedReader serverInput = new BufferedReader(
                         new InputStreamReader(socket.getInputStream())
